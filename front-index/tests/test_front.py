@@ -22,7 +22,9 @@ COMPTE = {
 
 @pytest.fixture
 def client():
-    return app.test_client()
+    # la navbar fait son propre GET /api/users/<moi> : neutralisé pour ne compter que les appels de la page testée
+    with patch("app.profil_navbar", return_value={}):
+        yield app.test_client()
 
 
 LISTE = {"users": [

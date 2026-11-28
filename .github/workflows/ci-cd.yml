@@ -1,4 +1,4 @@
-# À chaque push sur main : build de l'image du front et push sur ghcr.io
+# À chaque push sur main : tests + couverture du front, puis (si OK) build de l'image et push sur ghcr.io
 name: ci-cd
 
 on:
@@ -10,7 +10,19 @@ permissions:
   packages: write
 
 jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -r front-index/requirements.txt pytest pytest-cov
+      - run: python -m pytest --cov=. --cov-config=../.coveragerc --cov-report=term-missing
+        working-directory: front-index
+
   build:
+    needs: test
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
