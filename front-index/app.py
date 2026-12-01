@@ -11,7 +11,7 @@ from werkzeug.middleware.proxy_fix import ProxyFix
 
 app = Flask(__name__)
 app.jinja_env.autoescape = True  # pas actif par défaut pour les .j2
-app.wsgi_app = ProxyFix(app.wsgi_app, x_for=1, x_proto=1)  # x_proto : request.is_secure suit le https de Caddy
+app.wsgi_app = ProxyFix(app.wsgi_app, x_for=1, x_proto=1)
 
 API_AUTH = os.environ.get("API_AUTH_URL", "http://api-auth:8000")
 API_USER = os.environ.get("API_USER_URL", "http://api-user:8000")
@@ -20,7 +20,7 @@ API_CATALOG = os.environ.get("API_CATALOG_URL", "http://api-catalogue:8000")
 
 def appel_api(api, route, donnees=None, methode="POST", jeton=None):
     """Appelle une API en JSON. Renvoie la réponse, ou None si l'API est injoignable."""
-    headers = {"X-Forwarded-For": request.remote_addr}  # vraie IP du client, pour le rate limit d'api-auth
+    headers = {"X-Forwarded-For": request.remote_addr}
     if jeton:
         headers["Authorization"] = "Bearer " + jeton
     try:
@@ -63,8 +63,6 @@ def effacer_cookies(reponse):
 @app.before_request
 def rafraichir_jeton():
     """Le cookie access_token disparaît au bout de 15 min : on en redemande un à api-auth avec le refresh_token."""
-    # shortcut: deux pages chargées au même instant peuvent toutes deux tenter la rotation ; la 2e déconnecte.
-    # Acceptable pour un front sans JavaScript, à revoir si des appels parallèles apparaissent.
     g.nouveaux_jetons = None
     g.deconnecte = False
     if request.endpoint in (None, "static", "health", "logout", "login") \
@@ -112,7 +110,6 @@ def profil_navbar(jeton):
 
 @app.context_processor
 def utilisateur_connecte():
-    # "admin" sert seulement à afficher le lien du menu : l'API vérifie le jeton et refuse (403) les non-admins
     jeton = jeton_acces()
     connecte = "refresh_token" in request.cookies and not g.get("deconnecte")
     profil = profil_navbar(jeton) if connecte and jeton else {}
@@ -166,7 +163,7 @@ def catalogue():
     page = max(request.args.get("page", 1, type=int), 1)
     donnees, erreur = appel_catalogue("GET", "/api/films?" + urlencode({"q": q, "genre": genre, "page": page}))
     films = donnees.get("films", [])
-    if dispo:  # shortcut: filtré côté front, une page peut donc avoir moins de 20 films ; à passer dans l'API sinon
+    if dispo:
         films = [film for film in films if film["disponibles"]]
     return render_template("catalogue.j2", films=films, genres=donnees.get("genres", []), q=q, genre=genre,
                            dispo=dispo, page=page, pages=donnees.get("pages", 0), total=donnees.get("total", 0),
@@ -277,7 +274,6 @@ def logout():
 
 
 def charge_jeton(jeton):
-    # le front n'a pas la clé publique : on lit juste le contenu, c'est l'API qui vérifie la signature
     try:
         charge = jeton.split(".")[1]
         return json.loads(base64.urlsafe_b64decode(charge + "=" * (-len(charge) % 4)))
@@ -409,7 +405,6 @@ def admin_modifier_utilisateur(id):
         abort(404)
     jeton = jeton_acces()
 
-    # champs vides non envoyés (l'API refuse une date vide) ; une photo vide, elle, efface la photo
     modif_utilisateur = {c: request.form[c] for c in ("username", "email", "birthdate", "role") if request.form.get(c)}
     modif_utilisateur["photo_profil"] = request.form.get("photo_profil") or None
     reponse_api = appel_api(API_USER, f"/api/users/{id}", modif_utilisateur, methode="PATCH", jeton=jeton)
@@ -428,7 +423,7 @@ def admin_supprimer_utilisateur(id):
     if not id_valide(id):
         abort(404)
     jeton = jeton_acces()
-    if id == id_utilisateur(jeton):  # un admin ne se supprime pas lui-même : il perdrait son accès
+    if id == id_utilisateur(jeton):  # un admin ne se supprime pas lui-même
         return afficher_admin(id, erreur="Vous ne pouvez pas supprimer votre propre compte depuis l'administration.",
                               code_http=403)
 
